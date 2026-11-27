@@ -32,8 +32,14 @@ FROM nginx:1.30-alpine AS runner
 # libxml2 2.13.9-r3 for CVE-2026-86144). APP_VERSION is declared here only so a
 # new release tag busts the cache: CI builds with --cache-from :latest, and
 # without it this layer would be reused and never pick up newer fixes.
+#
+# The libxml2 floor turns "whatever the mirror had that day" into a build
+# failure before the push: v3.7.7 shipped 2.13.9-r3 (CVE-2026-11979,
+# CVE-2026-86138 and four more, HIGH, fixed in r5). Drop it once the base
+# image ships r5 or later.
 ARG APP_VERSION=dev
-RUN apk upgrade --no-cache
+RUN apk upgrade --no-cache \
+ && apk add --no-cache 'libxml2>=2.13.9-r5'
 
 COPY web/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=builder /app/out /usr/share/nginx/html
