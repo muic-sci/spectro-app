@@ -9,11 +9,12 @@ import { CalibrationCurveChart } from "@/components/charts/calibration-curve-cha
 import { SignalSpectraCard } from "@/components/wizard/signal-spectra-card";
 import { StripThumb } from "@/components/wizard/strip-thumb";
 import { CaptureControls } from "@/components/wizard/capture-controls";
+import { SaturationChip } from "@/components/wizard/saturation-chip";
 import { DeleteButton } from "@/components/wizard/delete-button";
 import { Icon, Readout, StatusChip } from "@/components/ui/primitives";
 import { deleteStandard } from "@/lib/store/experiments";
 import type { DerivedAnalysis } from "@/lib/experiment-analysis";
-import type { Rect } from "@/lib/analysis";
+import { isSaturationWarning, type Rect } from "@/lib/analysis";
 import { experimentTerms } from "@/lib/experiment-meta";
 import type { ExperimentMode } from "@/lib/domain-types";
 
@@ -86,6 +87,9 @@ export function StandardsStep({
     .map((s) => ({ concentration: s.concentration, absorbance: s.absorbanceAtLambdaMax as number }));
 
   const verdict = curve ? curveVerdict(curve.rSquared) : null;
+
+  // Standards whose capture clips (≥1% of the ROI) — flagged per row below.
+  const clippedCount = standards.filter((s) => s.saturation && isSaturationWarning(s.saturation)).length;
 
   return (
     <div className="flex flex-col gap-5">
@@ -176,6 +180,18 @@ export function StandardsStep({
         </div>
       )}
 
+      {clippedCount > 0 && (
+        <p className="flex items-start gap-2 text-sm text-warn" role="status">
+          <Icon name="warn" size={15} />
+          <span>
+            {clippedCount === 1 ? "1 standard is" : `${clippedCount} standards are`} saturated, so{" "}
+            {clippedCount === 1 ? "its" : "their"} {isFluor ? "emission" : "absorbance"} at the
+            clipped wavelengths is unreliable.
+            Reduce the light (or add an ND filter) and re-capture — the blank too, if it is clipped.
+          </span>
+        </p>
+      )}
+
       {standards.length > 0 && (
         <div className="overflow-hidden rounded-lg border border-line">
           <table className="w-full text-sm">
@@ -184,6 +200,7 @@ export function StandardsStep({
                 <th className="px-3 py-2 font-semibold">Standard</th>
                 <th className="px-3 py-2 font-semibold">Concentration</th>
                 <th className="px-3 py-2 font-semibold">{t.signalSymbol} @ λmax</th>
+                <th className="px-3 py-2 font-semibold">Saturation</th>
                 <th className="px-3 py-2" />
               </tr>
             </thead>
@@ -207,6 +224,9 @@ export function StandardsStep({
                   </td>
                   <td className="px-3 py-2 mono text-t1">
                     {s.absorbanceAtLambdaMax != null ? s.absorbanceAtLambdaMax.toFixed(3) : "—"}
+                  </td>
+                  <td className="px-3 py-2">
+                    {s.saturation ? <SaturationChip saturation={s.saturation} /> : <span className="text-t4">—</span>}
                   </td>
                   <td className="px-3 py-2 text-right">
                     <DeleteButton

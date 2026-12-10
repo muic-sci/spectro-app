@@ -22,6 +22,9 @@ web/.next/
 web/out/
 web/next-env.d.ts
 web/coverage/
+# Playwright e2e output (traces/screenshots of failures)
+web/e2e/.results/
+web/playwright-report/
 web/*.tsbuildinfo
 # Local env files (commit only *.example). The app itself needs no env — these
 # stay as a guard against ever committing one.

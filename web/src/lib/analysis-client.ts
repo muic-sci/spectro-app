@@ -300,6 +300,8 @@ export async function buildLaserCalibration(opts: {
 
 export interface ReextractResult {
   profiles: { imageId: string; points: DataPoint[] }[];
+  /** Saturation inside the new ROI — it moves with the box, so it is refreshed too. */
+  saturations: { imageId: string; saturation: SaturationResult }[];
   crops: { imageId: string; blob: Blob }[];
   /** Recomputed from the lamp image's new profile, if present. */
   calibration?: Calibration;
@@ -329,8 +331,16 @@ export async function reextractAll(opts: {
         vertical: opts.vertical,
         lineariseGamma,
       });
+      const saturation = checkRoleSaturation(raster, roi, img.role);
       const blob = await renderCropBlob(raster, opts.roi);
-      return { imageId: img.id, role: img.role, points, blob, laserWavelength: img.laserWavelength };
+      return {
+        imageId: img.id,
+        role: img.role,
+        points,
+        saturation,
+        blob,
+        laserWavelength: img.laserWavelength,
+      };
     }),
   );
 
@@ -338,7 +348,32 @@ export async function reextractAll(opts: {
 
   return {
     profiles: results.map((r) => ({ imageId: r.imageId, points: r.points })),
+    saturations: results.map((r) => ({ imageId: r.imageId, saturation: r.saturation })),
     crops: results.map((r) => ({ imageId: r.imageId, blob: r.blob })),
     calibration,
   };
+}
+
+/**
+ * Saturation of already-stored images inside the experiment's ROI — the
+ * backfill for records (and imported bundles) captured before saturation was
+ * persisted. Decodes from the blob store (cached); an image whose blob is
+ * missing or undecodable is skipped rather than failing the batch.
+ */
+export async function computeStoredSaturations(opts: {
+  images: { id: string; role: string }[];
+  roi: Rect | null;
+}): Promise<{ imageId: string; saturation: SaturationResult }[]> {
+  const roi = opts.roi ?? DEFAULT_ROI;
+  const out = await Promise.all(
+    opts.images.map(async (img) => {
+      try {
+        const raster = await decodeImageId(img.id);
+        return { imageId: img.id, saturation: checkRoleSaturation(raster, roi, img.role) };
+      } catch {
+        return null;
+      }
+    }),
+  );
+  return out.filter((r): r is { imageId: string; saturation: SaturationResult } => r != null);
 }

@@ -3,7 +3,7 @@
  * intensityProfile). Centralised so the shell, the capture pipeline and the
  * analysis service all read these blobs the same way.
  */
-import type { Calibration, DataPoint, Rect } from "@/lib/analysis";
+import type { Calibration, DataPoint, Rect, SaturationResult } from "@/lib/analysis";
 
 /** Parse a stored ROI, or null when unset/invalid (caller applies the default). */
 export function parseRoi(j: unknown): Rect | null {
@@ -41,6 +41,24 @@ export function parseProfile(j: unknown): DataPoint[] | null {
   if (j && typeof j === "object") {
     const points = (j as Record<string, unknown>).points;
     if (Array.isArray(points)) return points as DataPoint[];
+  }
+  return null;
+}
+
+/**
+ * Parse a stored per-image saturation result, or null when absent/invalid
+ * (records captured before saturation was persisted — the wizard backfills them).
+ */
+export function parseSaturation(j: unknown): SaturationResult | null {
+  if (j && typeof j === "object") {
+    const s = j as Record<string, unknown>;
+    if (
+      typeof s.fraction === "number" &&
+      typeof s.saturatedCount === "number" &&
+      typeof s.totalCount === "number"
+    ) {
+      return j as SaturationResult;
+    }
   }
   return null;
 }

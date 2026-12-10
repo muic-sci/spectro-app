@@ -6,6 +6,7 @@
 import { SpectrumChart } from "@/components/charts/spectrum-chart";
 import { CalibrationCurveChart } from "@/components/charts/calibration-curve-chart";
 import { CaptureControls } from "@/components/wizard/capture-controls";
+import { SaturationChip } from "@/components/wizard/saturation-chip";
 import { DeleteButton } from "@/components/wizard/delete-button";
 import { Icon, Readout, StatusChip } from "@/components/ui/primitives";
 import { deleteUnknown } from "@/lib/store/experiments";
@@ -55,6 +56,7 @@ export function UnknownStep({
         <div key={u.id} className="flex flex-col gap-4 rounded-lg border border-line bg-panel p-4">
           <div className="flex items-center gap-2">
             <h3 className="text-sm font-semibold text-t1">Unknown #{i + 1}</h3>
+            <SaturationChip saturation={u.saturation} />
             {u.outOfRange && (
               <StatusChip tone="warn">
                 <Icon name="warn" size={12} /> Outside standards&apos; range

@@ -13,6 +13,9 @@ import { Button } from "@heroui/react";
 import { modeMeta, lightMeta, experimentTerms } from "@/lib/experiment-meta";
 import { parseProfile } from "@/lib/experiment-json";
 import { useExperiment } from "@/lib/store/use-experiment";
+import { useSaturationBackfill } from "@/lib/store/use-saturation-backfill";
+import { formatSaturation, isSaturationWarning, type SaturationResult } from "@/lib/analysis";
+import { SATURATION_HELP } from "@/components/wizard/saturation-chip";
 import { downloadResultsCsv } from "@/lib/store/export-csv";
 import { wavelengthToRgb } from "@/lib/wavelength-color";
 import { SpectrumChart } from "@/components/charts/spectrum-chart";
@@ -81,7 +84,8 @@ export default function ReportPage() {
 
 function ReportPageInner() {
   const id = useSearchParams().get("id");
-  const { experiment, derived, loading, notFound } = useExperiment(id);
+  const { experiment, derived, loading, notFound, reload } = useExperiment(id);
+  useSaturationBackfill(experiment, reload);
 
   if (loading) return <Centered>Loading report…</Centered>;
   if (notFound || !experiment || !derived) {
@@ -492,8 +496,10 @@ function ReportPageInner() {
         <Explainer>
           <b className="text-t1">What this shows.</b> The numbers behind the plots — every
           sample&apos;s concentration and {t.signalSymbol}@λmax in one table. Standards are the known
-          points that built the curve; unknowns are the values read back from it. Use{" "}
-          <em>Export CSV</em> (top of the page) for a spreadsheet copy.
+          points that built the curve; unknowns are the values read back from it.{" "}
+          <b className="text-t1">Saturation</b> is the share of each capture&apos;s region where a
+          colour channel clipped (≥230/255), with the channel named — above 1% the signal there is
+          unreliable. Use <em>Export CSV</em> (top of the page) for a spreadsheet copy.
         </Explainer>
         <div className="overflow-hidden rounded-lg border border-line">
           <table className="w-full text-sm">
@@ -502,14 +508,24 @@ function ReportPageInner() {
                 <th className="px-3 py-2 font-semibold">Sample</th>
                 <th className="px-3 py-2 font-semibold">Concentration</th>
                 <th className="px-3 py-2 font-semibold">{t.signalSymbol} @ λmax</th>
+                <th className="px-3 py-2 font-semibold">Saturation</th>
               </tr>
             </thead>
             <tbody className="mono">
+              {blankImage && (
+                <tr className="border-t border-line-soft">
+                  <td className="px-3 py-2 text-t2">{t.blankShort}</td>
+                  <td className="px-3 py-2 text-t3">—</td>
+                  <td className="px-3 py-2 text-t3">—</td>
+                  <SaturationCell saturation={derived.blankSaturation} />
+                </tr>
+              )}
               {derived.standards.map((s, i) => (
                 <tr key={s.id} className="border-t border-line-soft">
                   <td className="px-3 py-2 text-t2">Standard #{i + 1}</td>
                   <td className="px-3 py-2 text-t1">{s.concentration} {s.unit}</td>
                   <td className="px-3 py-2 text-t1">{s.absorbanceAtLambdaMax?.toFixed(4) ?? "—"}</td>
+                  <SaturationCell saturation={s.saturation} />
                 </tr>
               ))}
               {derived.unknowns.map((u, i) => (
@@ -517,6 +533,7 @@ function ReportPageInner() {
                   <td className="px-3 py-2 text-accent">Unknown #{i + 1}</td>
                   <td className="px-3 py-2 text-t1">{u.concentration != null ? `${+u.concentration.toFixed(3)} ${unit ?? ""}` : "—"}</td>
                   <td className="px-3 py-2 text-t1">{u.absorbanceAtLambdaMax?.toFixed(4) ?? "—"}</td>
+                  <SaturationCell saturation={u.saturation} />
                 </tr>
               ))}
             </tbody>
@@ -529,5 +546,17 @@ function ReportPageInner() {
       </footer>
       </main>
     </ReportThemeShell>
+  );
+}
+
+/** Data-table cell: "16.7% saturated (R)", amber once ≥1% of the region clips. */
+function SaturationCell({ saturation }: { saturation: SaturationResult | null }) {
+  if (!saturation) return <td className="px-3 py-2 text-t3">—</td>;
+  const warn = isSaturationWarning(saturation);
+  return (
+    <td className={`px-3 py-2 ${warn ? "text-warn" : "text-t2"}`} title={SATURATION_HELP}>
+      {warn ? "⚠ " : ""}
+      {formatSaturation(saturation)}
+    </td>
   );
 }

@@ -42,6 +42,12 @@ export const SpectralConstants = {
   saturationThreshold: 230,
 
   /**
+   * Fraction of the ROI that must clip before a capture is flagged (warn chip):
+   * 1%. Below that the readout is shown neutral — a few stray hot pixels.
+   */
+  saturationWarnFraction: 0.01,
+
+  /**
    * Required dark margin on each end of the spectrum inside the ROI, as a
    * fraction of the box length along the dispersion axis (see roi-margins.ts).
    */

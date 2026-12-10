@@ -17,6 +17,7 @@ import type {
   CalibrationCurve,
   DataPoint,
   Rect,
+  SaturationResult,
 } from "@/lib/analysis";
 
 // ── Enums (formerly Prisma enums) ────────────────────────────────────────────
@@ -64,6 +65,14 @@ export interface SpectralImage {
   intensityProfile: IntensityProfile | null;
   /** For role "laser": which known wavelength (nm) this capture is for. */
   laserWavelength: number | null;
+  /**
+   * Saturation of this capture inside the current ROI (any channel ≥ 230), with
+   * per-channel counts. Written at capture, recomputed whenever the ROI /
+   * orientation re-extracts every image. Missing on records captured before it
+   * was persisted (and on bundles exported from them) — the wizard and report
+   * backfill it from the stored photo on open (`useSaturationBackfill`).
+   */
+  saturation?: SaturationResult | null;
 }
 
 /** A standard of known concentration. */

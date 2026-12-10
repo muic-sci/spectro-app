@@ -12,7 +12,7 @@
  * `deriveAnalysis` recomputes the derived fields on every write, exactly as the
  * server's persistDerived did.
  */
-import { STORE_EXPERIMENTS, idbGet, idbGetAll, idbPut, idbDelete } from "./db";
+import { STORE_EXPERIMENTS, idbGet, idbGetAll, idbPut, idbDelete, idbUpdate } from "./db";
 import { saveBlob, deleteBlob, objectUrlFor, revokeObjectUrl, croppedKey } from "./blobs";
 import { deriveAnalysis } from "@/lib/experiment-analysis";
 import type {
@@ -211,6 +211,9 @@ export async function persistCapture(opts: {
     capturedAt: now(),
     intensityProfile: { points: opts.profile },
     laserWavelength: opts.role === "laser" ? opts.laserWavelength ?? null : null,
+    // Persisted so the step views, the report and a reopened/imported
+    // experiment can show it — not just the capture control that ran it.
+    saturation: opts.saturation,
   };
   exp.images.push(image);
   await saveBlob(image.id, opts.blob);
@@ -255,6 +258,8 @@ export async function persistReextract(opts: {
   /** New gamma-correction setting (the re-extraction was run with this value). */
   lineariseGamma?: boolean;
   profiles: { imageId: string; points: DataPoint[] }[];
+  /** Each image's saturation inside the NEW ROI (it moves with the box). */
+  saturations?: { imageId: string; saturation: SaturationResult }[];
   crops?: { imageId: string; blob: Blob }[];
   calibration?: Calibration;
 }): Promise<void> {
@@ -270,6 +275,10 @@ export async function persistReextract(opts: {
     const im = byId.get(p.imageId);
     if (im) im.intensityProfile = { points: p.points };
   }
+  for (const s of opts.saturations ?? []) {
+    const im = byId.get(s.imageId);
+    if (im) im.saturation = s.saturation;
+  }
   await Promise.all((opts.crops ?? []).map((c) => saveBlob(croppedKey(c.imageId), c.blob)));
 
   if (opts.calibration) exp.calibration = opts.calibration;
@@ -277,6 +286,35 @@ export async function persistReextract(opts: {
   applyDerived(exp);
   exp.updatedAt = now();
   await idbPut(STORE_EXPERIMENTS, exp);
+}
+
+/**
+ * Fill in `saturation` for images that have none — records captured before it
+ * was persisted, and bundles exported from them. Only touches images still
+ * missing it (a concurrent capture/re-extract wins), changes no science, and
+ * leaves `updatedAt` alone: it is a one-off migration on open, not an edit, so
+ * it must not reorder the experiments list.
+ */
+export async function backfillSaturation(
+  experimentId: string,
+  entries: { imageId: string; saturation: SaturationResult }[],
+): Promise<boolean> {
+  if (!entries.length) return false;
+  // One transaction: an automatic on-open backfill must never clobber a capture
+  // or edit the student makes meanwhile.
+  return idbUpdate<Experiment>(STORE_EXPERIMENTS, experimentId, (exp) => {
+    if (!exp) return undefined;
+    const byId = new Map(exp.images.map((im) => [im.id, im]));
+    let changed = false;
+    for (const e of entries) {
+      const im = byId.get(e.imageId);
+      if (im && im.saturation == null) {
+        im.saturation = e.saturation;
+        changed = true;
+      }
+    }
+    return changed ? exp : undefined;
+  });
 }
 
 export async function deleteStandard(experimentId: string, standardId: string): Promise<void> {

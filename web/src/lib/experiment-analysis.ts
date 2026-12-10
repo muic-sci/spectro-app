@@ -18,9 +18,10 @@ import type {
   Calibration,
   CalibrationCurve,
   DataPoint,
+  SaturationResult,
   SignalMode,
 } from "@/lib/analysis";
-import { parseCalibration, parseProfile } from "@/lib/experiment-json";
+import { parseCalibration, parseProfile, parseSaturation } from "@/lib/experiment-json";
 import type { ExperimentMode } from "@/lib/domain-types";
 
 /** Map the stored experiment mode to the core's signal mode. */
@@ -31,15 +32,23 @@ export function signalMode(mode: ExperimentMode | undefined): SignalMode {
 interface ImageRow {
   role: string;
   intensityProfile: unknown;
+  /** Stored saturation result (absent on records captured before it was persisted). */
+  saturation?: unknown;
+}
+interface RowImage {
+  url: string;
+  croppedUrl?: string;
+  intensityProfile: unknown;
+  saturation?: unknown;
 }
 interface StandardRow {
   id: string;
   concentration: number;
-  image?: { url: string; croppedUrl?: string; intensityProfile: unknown } | null;
+  image?: RowImage | null;
 }
 interface UnknownRow {
   id: string;
-  image?: { url: string; croppedUrl?: string; intensityProfile: unknown } | null;
+  image?: RowImage | null;
 }
 export interface AnalysisInput {
   /** Experiment mode — selects absorbance vs fluorescence signal. Defaults to Beer-Lambert. */
@@ -62,6 +71,8 @@ export interface StandardAnalysis {
   croppedImageUrl: string | null;
   spectrum: AbsorbanceSpectrum | null;
   absorbanceAtLambdaMax: number | null;
+  /** The capture's stored saturation inside the ROI (null until known). */
+  saturation: SaturationResult | null;
 }
 
 export interface UnknownAnalysis {
@@ -74,10 +85,14 @@ export interface UnknownAnalysis {
   concentration: number | null;
   /** True when A@λmax falls outside the standards' measured range. */
   outOfRange: boolean;
+  /** The capture's stored saturation inside the ROI (null until known). */
+  saturation: SaturationResult | null;
 }
 
 export interface DerivedAnalysis {
   blankProfile: DataPoint[] | null;
+  /** The blank capture's stored saturation inside the ROI (null until known). */
+  blankSaturation: SaturationResult | null;
   calibration: Calibration | null;
   lambdaMax: number | null;
   /** Experiment-global concentration unit (echoed from the input). */
@@ -91,9 +106,9 @@ export function deriveAnalysis(input: AnalysisInput): DerivedAnalysis {
   const mode = signalMode(input.mode);
   const unit = input.unit ?? "";
   const calibration = parseCalibration(input.calibration);
-  const blankProfile = parseProfile(
-    input.images.find((im) => im.role === "blank")?.intensityProfile,
-  );
+  const blankImage = input.images.find((im) => im.role === "blank");
+  const blankProfile = parseProfile(blankImage?.intensityProfile);
+  const blankSaturation = parseSaturation(blankImage?.saturation);
 
   // Both modes need calibration + a blank (the blank is I₀ for absorbance, the
   // subtracted background for fluorescence).
@@ -134,6 +149,7 @@ export function deriveAnalysis(input: AnalysisInput): DerivedAnalysis {
       croppedImageUrl: s.image?.croppedUrl ?? null,
       spectrum: spectrum ?? null,
       absorbanceAtLambdaMax: a,
+      saturation: parseSaturation(s.image?.saturation),
     };
   });
 
@@ -169,8 +185,18 @@ export function deriveAnalysis(input: AnalysisInput): DerivedAnalysis {
       absorbanceAtLambdaMax: a,
       concentration,
       outOfRange: a != null && usable.length > 0 ? a < aMin || a > aMax : false,
+      saturation: parseSaturation(u.image?.saturation),
     };
   });
 
-  return { blankProfile, calibration, lambdaMax, unit, standards, curve, unknowns };
+  return {
+    blankProfile,
+    blankSaturation,
+    calibration,
+    lambdaMax,
+    unit,
+    standards,
+    curve,
+    unknowns,
+  };
 }

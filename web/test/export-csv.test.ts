@@ -7,6 +7,7 @@ function fixture(): DerivedAnalysis {
   const pts = (ys: number[]) => ys.map((y, i) => ({ x: 400 + i * 10, y }));
   return {
     blankProfile: null,
+    blankSaturation: null,
     calibration: { slope: 0.5, intercept: 400, rSquared: 0.999, peaks: [] },
     lambdaMax: 420,
     unit: "µM",
@@ -19,6 +20,7 @@ function fixture(): DerivedAnalysis {
         croppedImageUrl: null,
         spectrum: { points: pts([0.1, 0.2, 0.3]), lambdaMax: 420, absorbanceAtLambdaMax: 0.3 },
         absorbanceAtLambdaMax: 0.3,
+        saturation: null,
       },
       {
         id: "s2",
@@ -28,6 +30,7 @@ function fixture(): DerivedAnalysis {
         croppedImageUrl: null,
         spectrum: { points: pts([0.2, 0.4, 0.6]), lambdaMax: 420, absorbanceAtLambdaMax: 0.6 },
         absorbanceAtLambdaMax: 0.6,
+        saturation: null,
       },
     ],
     curve: { slope: 0.03, intercept: 0, rSquared: 0.9999, lambdaMax: 420, dataPoints: [] },
@@ -40,6 +43,7 @@ function fixture(): DerivedAnalysis {
         absorbanceAtLambdaMax: 0.45,
         concentration: 15,
         outOfRange: false,
+        saturation: null,
       },
     ],
   };

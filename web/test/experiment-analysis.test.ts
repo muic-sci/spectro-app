@@ -133,4 +133,33 @@ describe("deriveAnalysis (fluorescence)", () => {
     expect(fluor.standards[1].absorbanceAtLambdaMax!).toBeCloseTo(150, 4);
     expect(abs.standards[1].absorbanceAtLambdaMax!).toBeLessThan(0);
   });
+
+  it("passes each capture's stored saturation through (null when not stored yet)", () => {
+    const sat = (fraction: number) => ({
+      saturatedCount: Math.round(fraction * 1000),
+      totalCount: 1000,
+      threshold: 230,
+      fraction,
+      isSaturated: fraction > 0,
+      channelCounts: { r: Math.round(fraction * 1000), g: 0, b: 0 },
+    });
+    const d = deriveAnalysis(
+      input({
+        images: [{ role: "blank", intensityProfile: profile(0), saturation: sat(0.167) }],
+        standards: [
+          { id: "s5", concentration: 5, image: { url: "/u/5", intensityProfile: profile(140), saturation: sat(0.16) } },
+          // A record captured before saturation was persisted.
+          { id: "s2", concentration: 2, image: { url: "/u/2", intensityProfile: profile(80) } },
+        ],
+        unknowns: [{ id: "u1", image: { url: "/u/x", intensityProfile: profile(100), saturation: sat(0) } }],
+      }),
+    );
+    expect(d.blankSaturation?.fraction).toBe(0.167);
+    expect(d.standards.map((s) => s.saturation?.fraction ?? null)).toEqual([null, 0.16]);
+    expect(d.unknowns[0].saturation?.fraction).toBe(0);
+    // Advisory only: the science is identical with or without it.
+    const bare = deriveAnalysis(input());
+    expect(d.standards[1].absorbanceAtLambdaMax).toBe(bare.standards[1].absorbanceAtLambdaMax);
+    expect(bare.blankSaturation).toBeNull();
+  });
 });

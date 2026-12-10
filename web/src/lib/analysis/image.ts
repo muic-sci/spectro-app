@@ -141,13 +141,20 @@ export function checkSaturation(
 
   let saturated = 0;
   let total = 0;
+  let r = 0;
+  let g = 0;
+  let b = 0;
   for (let x = x0; x < x1; x++) {
     for (let y = y0; y < y1; y++) {
       const idx = y * stride + x * 3;
       total++;
-      if (data[idx] >= threshold || data[idx + 1] >= threshold || data[idx + 2] >= threshold) {
-        saturated++;
-      }
+      const rc = data[idx] >= threshold;
+      const gc = data[idx + 1] >= threshold;
+      const bc = data[idx + 2] >= threshold;
+      if (rc) r++;
+      if (gc) g++;
+      if (bc) b++;
+      if (rc || gc || bc) saturated++;
     }
   }
 
@@ -158,7 +165,44 @@ export function checkSaturation(
     threshold,
     fraction,
     isSaturated: saturated > 0,
+    channelCounts: { r, g, b },
   };
+}
+
+/**
+ * Should this capture's saturation be flagged to the student? True once at
+ * least `SpectralConstants.saturationWarnFraction` (1%) of the ROI clips.
+ */
+export function isSaturationWarning(s: SaturationResult): boolean {
+  return s.fraction >= SpectralConstants.saturationWarnFraction;
+}
+
+/**
+ * Which channel(s) clipped, in R, G, B order — e.g. `["R"]` for a red/orange
+ * band blown out by the camera. A channel is listed when it clips in at least
+ * the warning fraction of the ROI; when none does (a few stray pixels), the
+ * single most-clipped channel is named. Empty when nothing clipped or the
+ * result predates per-channel counts.
+ */
+export function saturatedChannels(s: SaturationResult): ("R" | "G" | "B")[] {
+  const c = s.channelCounts;
+  if (!c || s.saturatedCount === 0 || s.totalCount === 0) return [];
+  const all = [
+    ["R", c.r],
+    ["G", c.g],
+    ["B", c.b],
+  ] as const;
+  const min = SpectralConstants.saturationWarnFraction * s.totalCount;
+  const big = all.filter(([, n]) => n > 0 && n >= min).map(([k]) => k);
+  if (big.length) return big;
+  const top = all.reduce((a, b) => (b[1] > a[1] ? b : a));
+  return top[1] > 0 ? [top[0]] : [];
+}
+
+/** "16.7% saturated (R)" — the one wording every saturation readout uses. */
+export function formatSaturation(s: SaturationResult): string {
+  const ch = saturatedChannels(s);
+  return `${(s.fraction * 100).toFixed(1)}% saturated${ch.length ? ` (${ch.join(", ")})` : ""}`;
 }
 
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);

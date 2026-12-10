@@ -23,6 +23,11 @@ import {
   type HeadlessResult,
   type ProfileSource,
 } from "../src/lib/headless/analyze-bundle";
+import {
+  formatSaturation,
+  isSaturationWarning,
+  saturatedChannels,
+} from "../src/lib/analysis/image";
 
 const SOURCES: ProfileSource[] = ["crop", "original", "stored"];
 
@@ -106,11 +111,12 @@ function report(file: string, r: HeadlessResult): void {
   }
   console.log(`  λmax         ${num(d.lambdaMax, 2)} nm`);
 
-  const saturated = r.images.filter((i) => i.saturation?.isSaturated);
+  // Same flag + wording as the app: ≥1% of the ROI clipped, channel named.
+  const saturated = r.images.filter((i) => i.saturation && isSaturationWarning(i.saturation));
   if (saturated.length) {
     console.log(
       `  ⚠ saturated: ${saturated
-        .map((i) => `${i.name} ${(i.saturation!.fraction * 100).toFixed(1)}%`)
+        .map((i) => `${i.name} ${formatSaturation(i.saturation!)}`)
         .join(", ")}`,
     );
   }
@@ -180,6 +186,7 @@ function summary(r: HeadlessResult) {
       points: i.profile.length,
       saturatedFraction: i.saturation ? +i.saturation.fraction.toFixed(6) : null,
       saturationThreshold: i.saturation?.threshold ?? null,
+      saturatedChannels: i.saturation ? saturatedChannels(i.saturation) : null,
     })),
     standards: r.derived.standards.map((s) => ({
       concentration: s.concentration,

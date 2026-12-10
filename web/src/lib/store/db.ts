@@ -69,3 +69,33 @@ export async function idbDelete(store: string, key: IDBValidKey): Promise<void> 
   const db = await openDB();
   await promisifyRequest(tx(db, store, "readwrite").delete(key));
 }
+
+/**
+ * Read-modify-write one record inside a SINGLE readwrite transaction, so no
+ * other write can land between the read and the write (the plain
+ * `idbGet` → `idbPut` pair spans two transactions). `fn` returns the record to
+ * store, or undefined to leave it untouched. Resolves true when it wrote.
+ */
+export async function idbUpdate<T>(
+  store: string,
+  key: IDBValidKey,
+  fn: (value: T | undefined) => T | undefined,
+): Promise<boolean> {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const t = db.transaction(store, "readwrite");
+    const os = t.objectStore(store);
+    let wrote = false;
+    const get = os.get(key) as IDBRequest<T | undefined>;
+    get.onsuccess = () => {
+      const next = fn(get.result);
+      if (next !== undefined) {
+        os.put(next as unknown as object);
+        wrote = true;
+      }
+    };
+    t.oncomplete = () => resolve(wrote);
+    t.onerror = () => reject(t.error ?? new Error("IndexedDB update failed"));
+    t.onabort = () => reject(t.error ?? new Error("IndexedDB update aborted"));
+  });
+}

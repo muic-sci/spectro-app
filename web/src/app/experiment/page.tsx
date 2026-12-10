@@ -12,6 +12,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { LASER_CHANNELS, modeMeta, stepLabel } from "@/lib/experiment-meta";
 import { useExperiment } from "@/lib/store/use-experiment";
+import { useSaturationBackfill } from "@/lib/store/use-saturation-backfill";
 import { parseProfile } from "@/lib/experiment-json";
 import { WizardReloadProvider } from "@/components/wizard/wizard-context";
 import { StepRail } from "@/components/wizard/step-rail";
@@ -46,6 +47,8 @@ function Centered({ children }: { children: React.ReactNode }) {
 function WizardPageInner() {
   const id = useSearchParams().get("id");
   const { experiment, derived, loading, notFound, reload } = useExperiment(id);
+  // Older records/imports have no stored saturation — fill it in once on open.
+  useSaturationBackfill(experiment, reload);
 
   if (loading) return <Centered>Loading experiment…</Centered>;
   if (notFound || !experiment || !derived) {
@@ -159,6 +162,7 @@ function WizardPageInner() {
             calibration={derived!.calibration}
             roi={roi}
             orientation={experiment!.orientation}
+            saturation={derived!.blankSaturation}
           />
         );
       case "standards":

@@ -56,6 +56,13 @@ export interface SaturationResult {
   threshold: number;
   fraction: number;
   isSaturated: boolean;
+  /**
+   * Pixels in the ROI whose R / G / B channel is at/above `threshold`, counted
+   * per channel (a pixel clipped in two channels counts in both), so the UI can
+   * say WHICH channel clipped — typically R in a red/orange band. Optional only
+   * so a stored result from an older build still type-checks.
+   */
+  channelCounts?: { r: number; g: number; b: number };
 }
 
 export interface LinearRegressionResult {

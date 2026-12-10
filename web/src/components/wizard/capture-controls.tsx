@@ -10,7 +10,9 @@
 import { useState } from "react";
 import { Button } from "@heroui/react";
 import { Icon, StatusChip } from "@/components/ui/primitives";
+import { SaturationChip } from "@/components/wizard/saturation-chip";
 import { analyzeCaptureBlob } from "@/lib/analysis-client";
+import type { SaturationResult } from "@/lib/analysis";
 import { getExperiment, persistCapture } from "@/lib/store/experiments";
 import { useWizardReload } from "@/components/wizard/wizard-context";
 import { captureLog, startTimer } from "@/lib/capture-log";
@@ -22,7 +24,7 @@ interface Rect {
   height: number;
 }
 
-type CaptureState = { ok?: boolean; error?: string; saturatedPct?: number; note?: string };
+type CaptureState = { ok?: boolean; error?: string; saturation?: SaturationResult; note?: string };
 
 export function CaptureControls({
   experimentId,
@@ -68,7 +70,8 @@ export function CaptureControls({
     let ok = 0;
     let firstError: string | undefined;
     let lastNote: string | undefined;
-    let lastSat: number | undefined;
+    // The most-saturated photo of the batch (the one worth flagging).
+    let worstSat: SaturationResult | undefined;
     for (let i = 0; i < queue.length; i++) {
       const f = queue[i];
       if (queue.length > 1) setProgress({ done: i, total: queue.length });
@@ -94,7 +97,7 @@ export function CaptureControls({
         });
         timer.mark("persisted", { imageId: res.imageId });
         ok++;
-        lastSat = computed.saturation.fraction * 100;
+        if (!worstSat || computed.saturation.fraction > worstSat.fraction) worstSat = computed.saturation;
         lastNote = res.calibration ? `Fit R² ${res.calibration.rSquared.toFixed(3)}` : undefined;
       } catch (e) {
         captureLog(`capture[${role}] ERROR`, { error: e instanceof Error ? e.message : String(e) });
@@ -105,11 +108,15 @@ export function CaptureControls({
     if (queue.length > 1) {
       setResult(
         ok > 0
-          ? { ok: true, note: `${ok} of ${queue.length} captured${firstError ? " — some failed" : ""}` }
+          ? {
+              ok: true,
+              note: `${ok} of ${queue.length} captured${firstError ? " — some failed" : ""}`,
+              saturation: worstSat,
+            }
           : { error: firstError ?? "Capture failed." },
       );
     } else {
-      setResult(ok > 0 ? { ok: true, note: lastNote, saturatedPct: lastSat } : { error: firstError ?? "Capture failed." });
+      setResult(ok > 0 ? { ok: true, note: lastNote, saturation: worstSat } : { error: firstError ?? "Capture failed." });
     }
     if (ok > 0) setFiles([]);
     setBusy(false);
@@ -192,12 +199,10 @@ export function CaptureControls({
               {result.note}
             </StatusChip>
           )}
-          {typeof result.saturatedPct === "number" && (
-            <StatusChip tone={result.saturatedPct >= 1 ? "warn" : "neutral"}>
-              {result.saturatedPct >= 1 ? <Icon name="warn" size={12} /> : null}
-              {result.saturatedPct.toFixed(1)}% saturated
-            </StatusChip>
-          )}
+          {/* Immediate feedback only: steps whose view changes once a capture
+              exists (lamp, blank) unmount this control, so each step ALSO shows
+              the stored result (SpectralImage.saturation) itself. */}
+          <SaturationChip saturation={result.saturation} />
         </div>
       )}
     </div>

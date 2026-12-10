@@ -299,7 +299,7 @@ export function RoiBoxEditor({
               height: Math.round(box.height),
             };
 
-      const { profiles, crops, calibration } = await reextractAll({
+      const { profiles, saturations, crops, calibration } = await reextractAll({
         experimentId,
         images,
         roi,
@@ -314,6 +314,7 @@ export function RoiBoxEditor({
         orientation: nextOrientation,
         lineariseGamma: nextGamma,
         profiles,
+        saturations,
         crops: crops.map((c) => ({ imageId: c.imageId, blob: c.blob })),
         calibration,
       });

@@ -14,6 +14,7 @@ import { describe, expect, it } from "vitest";
 import { zipSync } from "../src/lib/store/zip";
 import { croppedKey } from "../src/lib/store/blobs";
 import { analyzeBundleBytes } from "../src/lib/headless/analyze-bundle";
+import { formatSaturation, saturatedChannels } from "../src/lib/analysis";
 import type { Experiment } from "../src/lib/domain-types";
 
 const FIXTURES = resolve(__dirname, "fixtures/spectro-002");
@@ -153,6 +154,11 @@ describe("headless bundle analysis", () => {
     // Every role shares the same near-saturation threshold.
     expect(r.images.find((i) => i.role === "blank")!.saturation!.threshold).toBe(230);
     expect(r.images.find((i) => i.role === "calibration")!.saturation!.threshold).toBe(230);
+    // …and names the clipped channel: the 002 lamp blows out its blue/green lines.
+    const lamp = r.images.find((i) => i.role === "calibration")!.saturation!;
+    expect(saturatedChannels(lamp)).toEqual(["G", "B"]);
+    expect(formatSaturation(lamp)).toMatch(/^18\.\d% saturated \(G, B\)$/);
+    expect(r.images.find((i) => i.role === "blank")!.saturation!.channelCounts).toEqual({ r: 0, g: 0, b: 0 });
   });
 
   it("emits the app's results CSV plus a raw-profile table", async () => {

@@ -5,6 +5,10 @@
 import { describe, expect, it } from "vitest";
 import {
   checkSaturation,
+  checkRoleSaturation,
+  formatSaturation,
+  isSaturationWarning,
+  saturatedChannels,
   computeAbsorbance,
   computeFluorescence,
   computeSignal,
@@ -106,6 +110,82 @@ describe("saturation check", () => {
     for (const role of ["calibration", "laser", "blank", "standard", "unknown"]) {
       expect(saturationThresholdForRole(role)).toBe(230);
     }
+  });
+});
+
+describe("saturation readout — which channel, and inside which ROI (t1307)", () => {
+  /**
+   * The owner's report: a vertical 190×1393 blank/standard strip whose
+   * red/orange band is blown out in R only (16.7% of the strip has R ≥ 230,
+   * G and B never clip). Synthesised here — black frame, the strip at
+   * (STRIP_X, STRIP_Y), its top CLIP_ROWS rows clipped in red.
+   */
+  const FRAME_W = 600;
+  const FRAME_H = 1800;
+  const STRIP_X = 200;
+  const STRIP_Y = 150;
+  const STRIP_W = 190;
+  const STRIP_H = 1393;
+  const CLIP_ROWS = 232; // 232/1393 = 16.65%, the owner's blank
+  const strip: RasterImage = (() => {
+    const data = new Uint8ClampedArray(FRAME_W * FRAME_H * 3).fill(8);
+    for (let y = 0; y < STRIP_H; y++) {
+      for (let x = 0; x < STRIP_W; x++) {
+        const i = ((STRIP_Y + y) * FRAME_W + STRIP_X + x) * 3;
+        data[i] = y < CLIP_ROWS ? 255 : 180;
+        data[i + 1] = 120;
+        data[i + 2] = 40;
+      }
+    }
+    return { width: FRAME_W, height: FRAME_H, data };
+  })();
+  const stripRoi = { left: STRIP_X, top: STRIP_Y, width: STRIP_W, height: STRIP_H };
+
+  it("measures a vertical strip inside its ROI, not the whole photo", () => {
+    const sat = checkRoleSaturation(strip, stripRoi, "blank");
+    expect(sat.totalCount).toBe(STRIP_W * STRIP_H);
+    expect(sat.saturatedCount).toBe(STRIP_W * CLIP_ROWS);
+    expect(sat.fraction * 100).toBeCloseTo(16.65, 1);
+    // The whole photo would dilute it — ROI handling is what keeps it honest.
+    expect(checkSaturation(strip, DEFAULT_ROI).fraction).toBeLessThan(sat.fraction / 2);
+  });
+
+  it("counts clipped pixels per channel and names the one that clipped", () => {
+    const sat = checkRoleSaturation(strip, stripRoi, "standard");
+    expect(sat.channelCounts).toEqual({ r: STRIP_W * CLIP_ROWS, g: 0, b: 0 });
+    expect(saturatedChannels(sat)).toEqual(["R"]);
+    expect(isSaturationWarning(sat)).toBe(true);
+    expect(formatSaturation(sat)).toBe("16.7% saturated (R)");
+  });
+
+  it("lists every channel that clips over 1%, in R, G, B order", () => {
+    const sat = {
+      saturatedCount: 300,
+      totalCount: 1000,
+      threshold: 230,
+      fraction: 0.3,
+      isSaturated: true,
+      channelCounts: { r: 5, g: 40, b: 290 }, // R is a few stray pixels
+    };
+    expect(saturatedChannels(sat)).toEqual(["G", "B"]);
+    expect(formatSaturation(sat)).toBe("30.0% saturated (G, B)");
+  });
+
+  it("stays quiet below 1% and names the dominant channel of a few stray pixels", () => {
+    const sat = {
+      saturatedCount: 3,
+      totalCount: 1000,
+      threshold: 230,
+      fraction: 0.003,
+      isSaturated: true,
+      channelCounts: { r: 0, g: 3, b: 1 },
+    };
+    expect(isSaturationWarning(sat)).toBe(false);
+    expect(formatSaturation(sat)).toBe("0.3% saturated (G)");
+    const none = { ...sat, saturatedCount: 0, fraction: 0, isSaturated: false, channelCounts: { r: 0, g: 0, b: 0 } };
+    expect(formatSaturation(none)).toBe("0.0% saturated");
+    // A result stored without per-channel counts still formats.
+    expect(formatSaturation({ ...sat, channelCounts: undefined })).toBe("0.3% saturated");
   });
 });
 

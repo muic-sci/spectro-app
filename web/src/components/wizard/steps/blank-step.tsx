@@ -7,8 +7,16 @@
 import { SpectrumChart } from "@/components/charts/spectrum-chart";
 import { SpectrumWithStrip } from "@/components/wizard/spectrum-with-strip";
 import { CaptureControls } from "@/components/wizard/capture-controls";
+import { SaturationChip } from "@/components/wizard/saturation-chip";
 import { Icon, StatusChip } from "@/components/ui/primitives";
-import type { Calibration, DataPoint, Rect } from "@/lib/analysis";
+import {
+  isSaturationWarning,
+  saturatedChannels,
+  type Calibration,
+  type DataPoint,
+  type Rect,
+  type SaturationResult,
+} from "@/lib/analysis";
 import { experimentTerms } from "@/lib/experiment-meta";
 import type { ExperimentMode } from "@/lib/domain-types";
 
@@ -21,10 +29,17 @@ export function BlankStep({
   calibration,
   roi,
   orientation,
+  saturation,
 }: {
   experimentId: string;
   mode: ExperimentMode;
   profile: DataPoint[] | null;
+  /**
+   * The stored blank capture's saturation (null until known). Shown from the
+   * record, not from the capture control: that control unmounts the moment the
+   * blank lands (this view swaps to "captured"), taking its result with it.
+   */
+  saturation?: SaturationResult | null;
   imageUrl?: string;
   croppedImageUrl?: string;
   /** Calibration (from the lamp step) gives the wavelength axis + blue/red flip. */
@@ -62,12 +77,31 @@ export function BlankStep({
     ? "The blank profile; we subtract it so each standard shows only the dye's emission. Coloured lines mark the calibration wavelengths (nm); the strip below the axis is the captured spectrum, blue (short λ) → red (long λ), left to right."
     : "The incident-light profile (I₀); absorbance compares each sample against this. Coloured lines mark the calibration wavelengths (nm); the strip below the axis is the captured spectrum, blue (short λ) → red (long λ), left to right.";
 
+  const clipped = saturation && isSaturationWarning(saturation);
+  const channels = saturation ? saturatedChannels(saturation) : [];
+
   return (
     <div className="flex flex-col gap-5">
-      <StatusChip tone="ok">
-        <Icon name="check" size={12} />{" "}
-        {isFluor ? "Blank captured" : "Blank captured — I₀ recorded"}
-      </StatusChip>
+      <div className="flex flex-wrap items-center gap-2">
+        <StatusChip tone="ok">
+          <Icon name="check" size={12} />{" "}
+          {isFluor ? "Blank captured" : "Blank captured — I₀ recorded"}
+        </StatusChip>
+        <SaturationChip saturation={saturation} />
+      </div>
+      {clipped && (
+        <p className="flex items-start gap-2 text-sm text-warn" role="status">
+          <Icon name="warn" size={15} />
+          <span>
+            Part of the {noun} is clipped
+            {channels.length ? ` in the ${channels.join(", ")} channel${channels.length > 1 ? "s" : ""}` : ""}
+            {isFluor
+              ? ", so the background we subtract is wrong there."
+              : ", so I₀ reads too low there and every absorbance at those wavelengths comes out too low."}{" "}
+            Reduce the light (or add an ND filter) and re-capture the {noun}.
+          </span>
+        </p>
+      )}
 
       {calibration ? (
         <SpectrumWithStrip
