@@ -35,17 +35,14 @@ FROM nginx:1.30-alpine AS runner
 #
 # The version floors turn "whatever the mirror had that day" into a build
 # failure before the push. Drop each one once the base image ships it:
-# - libxml2 >= 2.13.9-r5: v3.7.7 shipped r3 (CVE-2026-11979, CVE-2026-86138
-#   and four more, HIGH).
-# - libcrypto3/libssl3 >= 3.5.10-r0: v3.7.8 shipped 3.5.9-r1
-#   (CVE-2026-107494, CVE-2026-124709, HIGH).
-# - busybox/busybox-binsh/ssl_client >= 1.37.0-r32: v3.7.8 shipped r31
-#   (CVE-2026-140044, HIGH).
+# - busybox/busybox-binsh/ssl_client >= 1.37.0-r33: v3.8.0 shipped r32
+#   (CVE-2026-38754, HIGH); before that v3.7.8 shipped r31 (CVE-2026-140044).
+# (The libxml2 >= 2.13.9-r5 and libcrypto3/libssl3 >= 3.5.10-r0 floors were
+# dropped in v3.8.1: nginx:1.30-alpine on Alpine 3.24.4 now ships both.)
 ARG APP_VERSION=dev
 RUN apk upgrade --no-cache \
- && apk add --no-cache 'libxml2>=2.13.9-r5' \
-      'libcrypto3>=3.5.10-r0' 'libssl3>=3.5.10-r0' \
-      'busybox>=1.37.0-r32' 'busybox-binsh>=1.37.0-r32' 'ssl_client>=1.37.0-r32'
+ && apk add --no-cache \
+      'busybox>=1.37.0-r33' 'busybox-binsh>=1.37.0-r33' 'ssl_client>=1.37.0-r33'
 
 COPY web/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=builder /app/out /usr/share/nginx/html
